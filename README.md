@@ -60,9 +60,11 @@ You can run commands with `pytoolkit` or `python -m toolkit`.
 ```bash
 pytoolkit password --length 20 --count 3 --exclude-ambiguous --show-strength
 pytoolkit password --length 12 --no-symbols
-pytoolkit password --passphrase --words 5 --capitalize
+pytoolkit password --passphrase --words 5 --capitalize --show-strength
 "example-password" | pytoolkit password --check-stdin
 ```
+
+> **Note on entropy:** Random passwords report character-pool entropy (`length * log2(pool)`), while generated passphrases report true wordlist entropy (`words * log2(128)`, plus `log2(90)` with the trailing 2-digit number). Use `--words 8` or higher for strong passphrases.
 
 ### QR Code Generator
 

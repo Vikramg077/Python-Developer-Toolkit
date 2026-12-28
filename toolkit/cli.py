@@ -11,7 +11,13 @@ from . import __version__
 from .csv_analyzer import analyze_csv, format_report
 from .json_tool import format_json, parse_json
 from .organizer import organize_directory
-from .password import generate_passphrase, generate_password, password_strength
+from .password import (
+    generate_passphrase,
+    generate_password,
+    passphrase_entropy_bits,
+    password_strength,
+    strength_label,
+)
 from .qr import render_ascii, save_qr
 from .units import convert_unit, list_units
 
@@ -106,7 +112,11 @@ def _handle_password(args: argparse.Namespace) -> int:
                 exclude_ambiguous=args.exclude_ambiguous,
             )
         if args.show_strength:
-            label, bits = password_strength(value)
+            if args.passphrase:
+                bits = passphrase_entropy_bits(args.words, include_number=not args.no_number)
+                label = strength_label(bits)
+            else:
+                label, bits = password_strength(value)
             print(f"{value}  [{label}, {bits:.1f} bits]")
         else:
             print(value)
