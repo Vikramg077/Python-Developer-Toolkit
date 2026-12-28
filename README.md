@@ -102,8 +102,11 @@ pytoolkit convert --list
 # Preview planned moves without touching files
 pytoolkit organize ./Downloads
 
-# Apply the moves
+# Apply the moves (writes .pytoolkit-manifest.json for safe rollback)
 pytoolkit organize ./Downloads --apply
+
+# Undo a previous run using its manifest
+pytoolkit organize --undo ./Downloads/.pytoolkit-manifest.json
 ```
 
 ### CSV Data Analyzer

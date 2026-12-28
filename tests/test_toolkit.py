@@ -11,7 +11,7 @@ from pathlib import Path
 from toolkit.cli import main
 from toolkit.csv_analyzer import analyze_csv, format_report
 from toolkit.json_tool import format_json, parse_json
-from toolkit.organizer import classify_file, organize_directory
+from toolkit.organizer import DEFAULT_MANIFEST_NAME, classify_file, organize_directory, undo_organization
 from toolkit.password import (
     AMBIGUOUS_CHARS,
     SYMBOLS,
@@ -148,6 +148,24 @@ class TestFileOrganizer(unittest.TestCase):
             self.assertEqual((root / "Images" / "photo (1).png").read_bytes(), b"new")
             self.assertTrue((root / "Documents" / "notes.md").exists())
             self.assertTrue((root / ".hidden").exists())
+            manifest = root / DEFAULT_MANIFEST_NAME
+            self.assertTrue(manifest.exists())
+
+            restored = undo_organization(manifest)
+            self.assertEqual(len(restored), 2)
+            self.assertEqual((root / "photo.png").read_bytes(), b"new")
+            self.assertTrue((root / "notes.md").exists())
+            self.assertEqual((root / "Images" / "photo.png").read_bytes(), b"old")
+            self.assertFalse((root / "Documents").exists())
+
+    def test_undo_refuses_overwrite(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "notes.md").write_text("original", encoding="utf-8")
+            organize_directory(root, apply=True)
+            (root / "notes.md").write_text("replacement", encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                undo_organization(root / DEFAULT_MANIFEST_NAME)
 
 
 class TestCsvAnalyzer(unittest.TestCase):
