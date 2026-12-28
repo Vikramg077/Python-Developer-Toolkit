@@ -106,13 +106,28 @@ def estimate_entropy_bits(password: str) -> float:
     return len(password) * math.log2(pool) if pool else 0.0
 
 
+def passphrase_entropy_bits(words: int, *, include_number: bool = True) -> float:
+    """Compute true generation entropy in bits for a random passphrase from WORD_LIST."""
+    if words < 1:
+        return 0.0
+    bits = words * math.log2(len(WORD_LIST))
+    if include_number:
+        bits += math.log2(90)
+    return bits
+
+
+def strength_label(bits: float) -> str:
+    """Map an entropy estimate in bits to a human-readable strength label."""
+    if bits < 40:
+        return "weak"
+    if bits < 60:
+        return "fair"
+    if bits < 80:
+        return "strong"
+    return "very strong"
+
+
 def password_strength(password: str) -> tuple[str, float]:
     """Return ``(label, entropy_bits)`` rating for a password."""
     bits = estimate_entropy_bits(password)
-    if bits < 40:
-        return ("weak", bits)
-    if bits < 60:
-        return ("fair", bits)
-    if bits < 80:
-        return ("strong", bits)
-    return ("very strong", bits)
+    return (strength_label(bits), bits)

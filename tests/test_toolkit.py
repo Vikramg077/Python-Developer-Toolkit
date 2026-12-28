@@ -18,7 +18,9 @@ from toolkit.password import (
     estimate_entropy_bits,
     generate_passphrase,
     generate_password,
+    passphrase_entropy_bits,
     password_strength,
+    strength_label,
 )
 from toolkit.qr import render_ascii, save_qr
 from toolkit.units import convert_unit, list_units
@@ -61,6 +63,9 @@ class TestPasswordGenerator(unittest.TestCase):
         strong_label, strong_bits = password_strength(strong_pw)
         self.assertIn(strong_label, {"strong", "very strong"})
         self.assertAlmostEqual(strong_bits, estimate_entropy_bits(strong_pw))
+        phrase_bits = passphrase_entropy_bits(5, include_number=True)
+        self.assertAlmostEqual(phrase_bits, 41.49, places=2)
+        self.assertEqual(strength_label(phrase_bits), "fair")
 
 
 class TestQrGenerator(unittest.TestCase):
