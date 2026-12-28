@@ -1,0 +1,170 @@
+"""Command-line interface for Python Developer Toolkit."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Sequence
+
+from . import __version__
+from .csv_analyzer import analyze_csv, format_report
+from .json_tool import format_json, parse_json
+from .organizer import organize_directory
+from .password import generate_password
+from .qr import render_ascii, save_qr
+from .units import convert_unit, list_units
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="pytoolkit",
+        description="A practical CLI toolkit for Python developers.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    # password
+    p_pw = sub.add_parser("password", help="Generate cryptographically secure passwords.")
+    p_pw.add_argument("-l", "--length", type=int, default=16, help="Password length (default: 16).")
+    p_pw.add_argument("-n", "--count", type=int, default=1, help="Number of passwords to generate.")
+    p_pw.add_argument("--no-upper", action="store_true", help="Exclude uppercase letters.")
+    p_pw.add_argument("--no-lower", action="store_true", help="Exclude lowercase letters.")
+    p_pw.add_argument("--no-digits", action="store_true", help="Exclude digits.")
+    p_pw.add_argument("--no-symbols", action="store_true", help="Exclude symbol characters.")
+    p_pw.add_argument("--exclude-ambiguous", action="store_true", help="Exclude I, l, 1, O, 0.")
+
+    # qr
+    p_qr = sub.add_parser("qr", help="Generate QR codes as ASCII, SVG, or PNG.")
+    p_qr.add_argument("data", help="Text or URL to encode.")
+    p_qr.add_argument("-o", "--output", help="Output file path (.svg or .png). Prints ASCII if omitted.")
+    p_qr.add_argument("-e", "--error-correction", choices=["L", "M", "Q", "H"], default="M")
+    p_qr.add_argument("--box-size", type=int, default=10)
+    p_qr.add_argument("--border", type=int, default=4)
+
+    # json
+    p_json = sub.add_parser("json", help="Validate, format, or minify JSON.")
+    p_json.add_argument("input", nargs="?", default="-", help="Input JSON file path, or '-' for stdin.")
+    p_json.add_argument("-o", "--output", help="Write formatted output to a file.")
+    p_json.add_argument("--indent", type=int, default=2, help="Indentation spaces (default: 2).")
+    p_json.add_argument("--sort-keys", action="store_true", help="Sort object keys alphabetically.")
+    p_json.add_argument("--compact", action="store_true", help="Minify output onto one line.")
+    p_json.add_argument("--check", action="store_true", help="Validate only without printing output.")
+
+    # convert
+    p_conv = sub.add_parser("convert", help="Convert length, weight, or temperature units.")
+    p_conv.add_argument("value", type=float, nargs="?", help="Numeric value to convert.")
+    p_conv.add_argument("from_unit", nargs="?", help="Source unit (e.g. km, lb, c).")
+    p_conv.add_argument("to_unit", nargs="?", help="Target unit (e.g. mi, kg, f).")
+    p_conv.add_argument("--list", action="store_true", help="List all supported units.")
+
+    # organize
+    p_org = sub.add_parser("organize", help="Organize files into category folders (dry-run by default).")
+    p_org.add_argument("directory", help="Target directory to organize.")
+    p_org.add_argument("--apply", action="store_true", help="Actually move files (default is dry-run).")
+
+    # csv
+    p_csv = sub.add_parser("csv", help="Analyze a CSV file and print summary statistics.")
+    p_csv.add_argument("file", help="Path to CSV file.")
+    p_csv.add_argument("-d", "--delimiter", default=",", help="CSV delimiter (default: ',').")
+
+    return parser
+
+
+def _handle_password(args: argparse.Namespace) -> int:
+    if args.count < 1:
+        raise ValueError("Count must be at least 1.")
+    for _ in range(args.count):
+        print(
+            generate_password(
+                args.length,
+                use_upper=not args.no_upper,
+                use_lower=not args.no_lower,
+                use_digits=not args.no_digits,
+                use_symbols=not args.no_symbols,
+                exclude_ambiguous=args.exclude_ambiguous,
+            )
+        )
+    return 0
+
+
+def _handle_qr(args: argparse.Namespace) -> int:
+    if args.output:
+        path = save_qr(
+            args.data,
+            args.output,
+            error_correction=args.error_correction,
+            box_size=args.box_size,
+            border=args.border,
+        )
+        print(f"Saved QR code to {path}")
+    else:
+        print(render_ascii(args.data, error_correction=args.error_correction, border=min(args.border, 2)))
+    return 0
+
+
+def _handle_json(args: argparse.Namespace) -> int:
+    raw = sys.stdin.read() if args.input == "-" else Path(args.input).read_text(encoding="utf-8")
+    if args.check:
+        parse_json(raw)
+        print("Valid JSON.")
+        return 0
+    formatted = format_json(raw, indent=args.indent, sort_keys=args.sort_keys, compact=args.compact)
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(formatted + "\n", encoding="utf-8")
+        print(f"Wrote formatted JSON to {out_path}")
+    else:
+        print(formatted)
+    return 0
+
+
+def _handle_convert(args: argparse.Namespace) -> int:
+    if args.list:
+        for category, units in list_units().items():
+            print(f"{category}: {', '.join(units)}")
+        return 0
+    if args.value is None or args.from_unit is None or args.to_unit is None:
+        raise ValueError("Provide value, from_unit, and to_unit (or use --list).")
+    result = convert_unit(args.value, args.from_unit, args.to_unit)
+    print(f"{args.value:g} {args.from_unit} = {result:.6g} {args.to_unit}")
+    return 0
+
+
+def _handle_organize(args: argparse.Namespace) -> int:
+    moves = organize_directory(args.directory, apply=args.apply)
+    if not moves:
+        print("No top-level files to organize.")
+        return 0
+    prefix = "MOVED" if args.apply else "DRY-RUN"
+    for src, dst in moves:
+        rel_dst = dst.parent.name + "/" + dst.name
+        print(f"[{prefix}] {src.name} -> {rel_dst}")
+    if not args.apply:
+        print("Dry-run complete. Re-run with --apply to move files.")
+    return 0
+
+
+def _handle_csv(args: argparse.Namespace) -> int:
+    report = analyze_csv(args.file, delimiter=args.delimiter)
+    print(format_report(report))
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    handlers = {
+        "password": _handle_password,
+        "qr": _handle_qr,
+        "json": _handle_json,
+        "convert": _handle_convert,
+        "organize": _handle_organize,
+        "csv": _handle_csv,
+    }
+    try:
+        return handlers[args.command](args)
+    except (ValueError, FileNotFoundError, NotADirectoryError, RuntimeError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1

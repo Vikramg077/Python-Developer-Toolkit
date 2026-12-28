@@ -1,0 +1,17 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.coverage
+htmlcov/
+*.png
+*.svg
+!docs/*.svg
+.DS_Store
+Thumbs.db
+.env
+.env.*

@@ -1,0 +1,158 @@
+"""Unit tests for Python Developer Toolkit."""
+
+from __future__ import annotations
+
+import io
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+from toolkit.cli import main
+from toolkit.csv_analyzer import analyze_csv, format_report
+from toolkit.json_tool import format_json, parse_json
+from toolkit.organizer import classify_file, organize_directory
+from toolkit.password import AMBIGUOUS_CHARS, SYMBOLS, generate_password
+from toolkit.qr import render_ascii, save_qr
+from toolkit.units import convert_unit, list_units
+
+
+class TestPasswordGenerator(unittest.TestCase):
+    def test_default_length_and_classes(self) -> None:
+        pw = generate_password()
+        self.assertEqual(len(pw), 16)
+        self.assertTrue(any(c.isupper() for c in pw))
+        self.assertTrue(any(c.islower() for c in pw))
+        self.assertTrue(any(c.isdigit() for c in pw))
+        self.assertTrue(any(c in SYMBOLS for c in pw))
+
+    def test_exclude_ambiguous(self) -> None:
+        pw = generate_password(64, exclude_ambiguous=True)
+        self.assertTrue(all(c not in AMBIGUOUS_CHARS for c in pw))
+
+    def test_invalid_options(self) -> None:
+        with self.assertRaises(ValueError):
+            generate_password(3)
+        with self.assertRaises(ValueError):
+            generate_password(
+                8, use_upper=False, use_lower=False, use_digits=False, use_symbols=False
+            )
+
+
+class TestQrGenerator(unittest.TestCase):
+    def test_render_ascii(self) -> None:
+        art = render_ascii("https://github.com/Vikramg077")
+        self.assertTrue(art.strip())
+
+    def test_save_svg(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "sample.svg"
+            saved = save_qr("hello toolkit", out)
+            self.assertEqual(saved, out)
+            self.assertIn("<svg", out.read_text(encoding="utf-8"))
+
+    def test_empty_data_and_bad_extension(self) -> None:
+        with self.assertRaises(ValueError):
+            render_ascii("")
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                save_qr("hello", Path(tmp) / "bad.txt")
+
+
+class TestJsonTool(unittest.TestCase):
+    def test_pretty_sort_and_compact(self) -> None:
+        raw = '{"b": 1, "a": [2, 3]}'
+        pretty = format_json(raw, indent=2, sort_keys=True)
+        self.assertIn('\n  "a": [\n', pretty)
+        self.assertLess(pretty.index('"a"'), pretty.index('"b"'))
+        self.assertEqual(format_json(raw, sort_keys=True, compact=True), '{"a":[2,3],"b":1}')
+
+    def test_invalid_json_reports_location(self) -> None:
+        with self.assertRaisesRegex(ValueError, "line 1"):
+            parse_json("{bad}")
+
+
+class TestUnitConverter(unittest.TestCase):
+    def test_length_weight_and_temperature(self) -> None:
+        self.assertAlmostEqual(convert_unit(1, "km", "m"), 1000.0)
+        self.assertAlmostEqual(convert_unit(1, "mi", "km"), 1.609344)
+        self.assertAlmostEqual(convert_unit(1, "kg", "lb"), 2.20462262, places=5)
+        self.assertAlmostEqual(convert_unit(100, "c", "f"), 212.0)
+        self.assertAlmostEqual(convert_unit(32, "f", "c"), 0.0)
+        self.assertAlmostEqual(convert_unit(0, "c", "k"), 273.15)
+
+    def test_incompatible_and_below_absolute_zero(self) -> None:
+        with self.assertRaises(ValueError):
+            convert_unit(1, "kg", "m")
+        with self.assertRaises(ValueError):
+            convert_unit(-10, "k", "c")
+        with self.assertRaises(ValueError):
+            convert_unit(1, "kg", "c")
+        self.assertIn("temperature", list_units())
+
+
+class TestFileOrganizer(unittest.TestCase):
+    def test_classify_file(self) -> None:
+        self.assertEqual(classify_file(Path("photo.PNG")), "Images")
+        self.assertEqual(classify_file(Path("script.py")), "Code")
+        self.assertEqual(classify_file(Path("mystery.xyz")), "Other")
+
+    def test_dry_run_and_apply_with_collision(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "photo.png").write_bytes(b"new")
+            (root / "notes.md").write_text("hi", encoding="utf-8")
+            (root / ".hidden").write_text("skip", encoding="utf-8")
+            existing_dir = root / "Images"
+            existing_dir.mkdir()
+            (existing_dir / "photo.png").write_bytes(b"old")
+
+            plan = organize_directory(root, apply=False)
+            self.assertEqual(len(plan), 2)
+            # Dry-run leaves source files untouched.
+            self.assertTrue((root / "photo.png").exists())
+            self.assertTrue((root / "notes.md").exists())
+
+            organize_directory(root, apply=True)
+            self.assertFalse((root / "photo.png").exists())
+            self.assertEqual((root / "Images" / "photo.png").read_bytes(), b"old")
+            self.assertEqual((root / "Images" / "photo (1).png").read_bytes(), b"new")
+            self.assertTrue((root / "Documents" / "notes.md").exists())
+            self.assertTrue((root / ".hidden").exists())
+
+
+class TestCsvAnalyzer(unittest.TestCase):
+    def test_analyze_and_format_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "data.csv"
+            csv_path.write_text(
+                "name,team,score\nAsha,Eng,90\nVikram,Eng,80\nMeera,Design,\n",
+                encoding="utf-8",
+            )
+            report = analyze_csv(csv_path)
+            self.assertEqual(report.row_count, 3)
+            by_name = {col.name: col for col in report.columns}
+            self.assertFalse(by_name["team"].is_numeric)
+            self.assertEqual(by_name["team"].top_value, "Eng")
+            self.assertTrue(by_name["score"].is_numeric)
+            self.assertEqual(by_name["score"].missing, 1)
+            self.assertAlmostEqual(by_name["score"].mean or 0.0, 85.0)
+            text = format_report(report)
+            self.assertIn("mean=85.00", text)
+
+
+class TestCli(unittest.TestCase):
+    def test_cli_smoke(self) -> None:
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(main(["convert", "0", "c", "f"]), 0)
+        self.assertIn("32 f", out.getvalue())
+
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertEqual(main(["convert", "1", "kg", "km"]), 1)
+        self.assertIn("Error:", err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
