@@ -32,6 +32,7 @@ python -m venv .venv
 Activate the virtual environment:
 
 - **Windows (PowerShell):** `.venv\Scripts\Activate.ps1`
+  - If script execution is blocked for the current session, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` first.
 - **macOS / Linux:** `source .venv/bin/activate`
 
 Install the package:
@@ -54,11 +55,13 @@ pip install -e ".[dev]"
 
 You can run commands with `pytoolkit` or `python -m toolkit`.
 
-### Password Generator
+### Password & Passphrase Generator
 
 ```bash
-pytoolkit password --length 20 --count 3 --exclude-ambiguous
+pytoolkit password --length 20 --count 3 --exclude-ambiguous --show-strength
 pytoolkit password --length 12 --no-symbols
+pytoolkit password --passphrase --words 5 --capitalize
+"example-password" | pytoolkit password --check-stdin
 ```
 
 ### QR Code Generator
@@ -105,7 +108,12 @@ pytoolkit organize ./Downloads --apply
 
 ```bash
 pytoolkit csv examples/sample.csv
+
+# macOS / Linux (bash/zsh)
 pytoolkit csv data.tsv --delimiter $'\t'
+
+# Windows (PowerShell)
+pytoolkit csv data.tsv --delimiter "`t"
 ```
 
 ## Running Tests
