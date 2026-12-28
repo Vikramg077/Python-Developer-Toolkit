@@ -70,7 +70,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_json.add_argument("--check", action="store_true", help="Validate only without printing output.")
 
     # convert
-    p_conv = sub.add_parser("convert", help="Convert length, weight, or temperature units.")
+    p_conv = sub.add_parser("convert", help="Convert length, weight, temperature, data, speed, or time units.")
     p_conv.add_argument("value", type=float, nargs="?", help="Numeric value to convert.")
     p_conv.add_argument("from_unit", nargs="?", help="Source unit (e.g. km, lb, c).")
     p_conv.add_argument("to_unit", nargs="?", help="Target unit (e.g. mi, kg, f).")

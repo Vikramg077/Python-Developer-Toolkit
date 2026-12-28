@@ -115,6 +115,21 @@ class TestUnitConverter(unittest.TestCase):
         self.assertAlmostEqual(convert_unit(32, "f", "c"), 0.0)
         self.assertAlmostEqual(convert_unit(0, "c", "k"), 273.15)
 
+    def test_data_speed_and_time(self) -> None:
+        # Data uses SI decimal prefixes: 1 gb = 1000 mb = 10**9 b.
+        self.assertAlmostEqual(convert_unit(1, "gb", "mb"), 1000.0)
+        self.assertAlmostEqual(convert_unit(2.5, "tb", "gb"), 2500.0)
+        self.assertAlmostEqual(convert_unit(1500, "kb", "mb"), 1.5)
+        self.assertAlmostEqual(convert_unit(36, "km/h", "m/s"), 10.0)
+        self.assertAlmostEqual(convert_unit(60, "mph", "km/h"), 96.56064, places=5)
+        self.assertAlmostEqual(convert_unit(1, "kn", "km/h"), 1.852)
+        self.assertAlmostEqual(convert_unit(2, "h", "min"), 120.0)
+        self.assertAlmostEqual(convert_unit(1, "d", "h"), 24.0)
+        self.assertAlmostEqual(convert_unit(90, "s", "min"), 1.5)
+        units = list_units()
+        for category in ("data", "speed", "time"):
+            self.assertIn(category, units)
+
     def test_incompatible_and_below_absolute_zero(self) -> None:
         with self.assertRaises(ValueError):
             convert_unit(1, "kg", "m")
@@ -122,6 +137,10 @@ class TestUnitConverter(unittest.TestCase):
             convert_unit(-10, "k", "c")
         with self.assertRaises(ValueError):
             convert_unit(1, "kg", "c")
+        with self.assertRaises(ValueError):
+            convert_unit(1, "gb", "m")
+        with self.assertRaises(ValueError):
+            convert_unit(1, "mph", "h")
         self.assertIn("temperature", list_units())
 
 

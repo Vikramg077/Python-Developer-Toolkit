@@ -10,7 +10,7 @@ A clean, modular command-line toolkit written in Python featuring everyday utili
 - **Password Generator (`password`)** — Cryptographically secure passwords via Python's `secrets` module with class controls and ambiguous-character filtering.
 - **QR Code Generator (`qr`)** — Renders ASCII QR codes directly in the terminal or exports pure-Python SVG (plus optional PNG via Pillow).
 - **JSON Formatter (`json`)** — Validates, pretty-prints, sorts keys, and minifies JSON from files or `stdin` with line/column error locations.
-- **Unit Converter (`convert`)** — Converts length, weight, and temperature units accurately, including absolute-zero validation.
+- **Unit Converter (`convert`)** — Converts length, weight, temperature, data (SI, base-1000), speed, and time units accurately, including absolute-zero validation.
 - **File Organizer (`organize`)** — Groups top-level files into category folders with **dry-run mode enabled by default** and collision-safe renaming.
 - **CSV Data Analyzer (`csv`)** — Reports row counts, missing/unique values, top categories, and numeric summary stats (`min`, `max`, `mean`, `median`, `stdev`).
 
@@ -143,7 +143,7 @@ Python-Developer-Toolkit/
 │   ├── organizer.py           # Dry-run-first file organizer
 │   ├── password.py            # CSPRNG password generator
 │   ├── qr.py                  # ASCII/SVG/PNG QR code generator
-│   └── units.py               # Length/weight/temperature converter
+│   └── units.py               # Unit converter (length/weight/temperature/data/speed/time)
 ├── CONTRIBUTING.md
 ├── LICENSE
 ├── pyproject.toml
