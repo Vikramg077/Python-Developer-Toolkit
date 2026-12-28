@@ -12,7 +12,14 @@ from toolkit.cli import main
 from toolkit.csv_analyzer import analyze_csv, format_report
 from toolkit.json_tool import format_json, parse_json
 from toolkit.organizer import classify_file, organize_directory
-from toolkit.password import AMBIGUOUS_CHARS, SYMBOLS, generate_password
+from toolkit.password import (
+    AMBIGUOUS_CHARS,
+    SYMBOLS,
+    estimate_entropy_bits,
+    generate_passphrase,
+    generate_password,
+    password_strength,
+)
 from toolkit.qr import render_ascii, save_qr
 from toolkit.units import convert_unit, list_units
 
@@ -37,6 +44,23 @@ class TestPasswordGenerator(unittest.TestCase):
             generate_password(
                 8, use_upper=False, use_lower=False, use_digits=False, use_symbols=False
             )
+
+    def test_passphrase_and_strength(self) -> None:
+        phrase = generate_passphrase(5, separator="_", capitalize=True, include_number=True)
+        parts = phrase.split("_")
+        self.assertEqual(len(parts), 6)
+        self.assertTrue(parts[-1].isdigit())
+        self.assertTrue(all(p[0].isupper() for p in parts[:-1]))
+        with self.assertRaises(ValueError):
+            generate_passphrase(2)
+
+        weak_label, weak_bits = password_strength("abc")
+        self.assertEqual(weak_label, "weak")
+        self.assertGreater(weak_bits, 0.0)
+        strong_pw = generate_password(20)
+        strong_label, strong_bits = password_strength(strong_pw)
+        self.assertIn(strong_label, {"strong", "very strong"})
+        self.assertAlmostEqual(strong_bits, estimate_entropy_bits(strong_pw))
 
 
 class TestQrGenerator(unittest.TestCase):
