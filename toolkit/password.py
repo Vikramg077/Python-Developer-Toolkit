@@ -2,11 +2,32 @@
 
 from __future__ import annotations
 
+import math
 import secrets
 import string
 
 AMBIGUOUS_CHARS = "Il1O0"
 SYMBOLS = "!@#$%^&*()-_=+[]{};:,.?"
+
+# Compact 128-word curated wordlist (7 bits of entropy per word).
+WORD_LIST: tuple[str, ...] = (
+    "anchor", "apple", "atlas", "autumn", "badge", "bamboo", "beacon", "berry",
+    "breeze", "bridge", "brook", "cactus", "candle", "canyon", "castle", "cedar",
+    "chalk", "cherry", "cipher", "cloud", "clover", "cobalt", "comet", "compass",
+    "coral", "cosmic", "crane", "creek", "crown", "crystal", "daisy", "delta",
+    "desert", "ember", "falcon", "fennel", "fjord", "flame", "forest", "fossil",
+    "garden", "glacier", "granite", "grove", "harbor", "hazel", "horizon", "island",
+    "ivory", "jasper", "jungle", "kernel", "lagoon", "lantern", "laurel", "ledger",
+    "lemon", "lichen", "linden", "lotus", "lunar", "magnet", "mango", "maple",
+    "marble", "meadow", "melon", "meteor", "mint", "mirror", "moss", "nebula",
+    "nectar", "nimbus", "nutmeg", "oasis", "olive", "onyx", "orchid", "origin",
+    "osprey", "otter", "oxygen", "paddle", "pebble", "pepper", "petal", "pine",
+    "planet", "plume", "pollen", "portal", "prism", "quartz", "quiver", "radar",
+    "rain", "raven", "reef", "ridge", "ripple", "river", "rocket", "saffron",
+    "sage", "salmon", "satin", "scarf", "seed", "shadow", "shell", "signal",
+    "silver", "slate", "solar", "spark", "spruce", "star", "stone", "stream",
+    "summit", "sunset", "swift", "tempo", "thistle", "timber", "topaz", "vector",
+)
 
 
 def generate_password(
@@ -49,3 +70,49 @@ def generate_password(
     chars.extend(secrets.choice(pool) for _ in range(length - len(chars)))
     secrets.SystemRandom().shuffle(chars)
     return "".join(chars)
+
+
+def generate_passphrase(
+    words: int = 4,
+    *,
+    separator: str = "-",
+    capitalize: bool = False,
+    include_number: bool = True,
+) -> str:
+    """Generate a memorable random passphrase using ``secrets``."""
+    if words < 3:
+        raise ValueError("Passphrase must contain at least 3 words.")
+    chosen = [secrets.choice(WORD_LIST) for _ in range(words)]
+    if capitalize:
+        chosen = [w.capitalize() for w in chosen]
+    if include_number:
+        chosen.append(str(secrets.randbelow(90) + 10))
+    return separator.join(chosen)
+
+
+def estimate_entropy_bits(password: str) -> float:
+    """Estimate character-pool entropy in bits for a password."""
+    if not password:
+        return 0.0
+    pool = 0
+    if any(c.islower() for c in password):
+        pool += 26
+    if any(c.isupper() for c in password):
+        pool += 26
+    if any(c.isdigit() for c in password):
+        pool += 10
+    if any(not c.isalnum() for c in password):
+        pool += len(SYMBOLS)
+    return len(password) * math.log2(pool) if pool else 0.0
+
+
+def password_strength(password: str) -> tuple[str, float]:
+    """Return ``(label, entropy_bits)`` rating for a password."""
+    bits = estimate_entropy_bits(password)
+    if bits < 40:
+        return ("weak", bits)
+    if bits < 60:
+        return ("fair", bits)
+    if bits < 80:
+        return ("strong", bits)
+    return ("very strong", bits)

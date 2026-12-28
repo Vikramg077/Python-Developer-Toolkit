@@ -11,7 +11,7 @@ from . import __version__
 from .csv_analyzer import analyze_csv, format_report
 from .json_tool import format_json, parse_json
 from .organizer import organize_directory
-from .password import generate_password
+from .password import generate_passphrase, generate_password, password_strength
 from .qr import render_ascii, save_qr
 from .units import convert_unit, list_units
 
@@ -25,14 +25,21 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     # password
-    p_pw = sub.add_parser("password", help="Generate cryptographically secure passwords.")
+    p_pw = sub.add_parser("password", help="Generate secure passwords or passphrases.")
     p_pw.add_argument("-l", "--length", type=int, default=16, help="Password length (default: 16).")
-    p_pw.add_argument("-n", "--count", type=int, default=1, help="Number of passwords to generate.")
+    p_pw.add_argument("-n", "--count", type=int, default=1, help="Number of values to generate.")
     p_pw.add_argument("--no-upper", action="store_true", help="Exclude uppercase letters.")
     p_pw.add_argument("--no-lower", action="store_true", help="Exclude lowercase letters.")
     p_pw.add_argument("--no-digits", action="store_true", help="Exclude digits.")
     p_pw.add_argument("--no-symbols", action="store_true", help="Exclude symbol characters.")
     p_pw.add_argument("--exclude-ambiguous", action="store_true", help="Exclude I, l, 1, O, 0.")
+    p_pw.add_argument("--passphrase", action="store_true", help="Generate a word-based passphrase.")
+    p_pw.add_argument("--words", type=int, default=4, help="Word count for --passphrase (default: 4).")
+    p_pw.add_argument("--separator", default="-", help="Word separator for --passphrase (default: '-').")
+    p_pw.add_argument("--capitalize", action="store_true", help="Capitalize words in --passphrase.")
+    p_pw.add_argument("--no-number", action="store_true", help="Omit trailing digits in --passphrase.")
+    p_pw.add_argument("--show-strength", action="store_true", help="Show estimated entropy and strength label.")
+    p_pw.add_argument("--check-stdin", action="store_true", help="Rate password read from stdin.")
 
     # qr
     p_qr = sub.add_parser("qr", help="Generate QR codes as ASCII, SVG, or PNG.")
@@ -72,11 +79,25 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _handle_password(args: argparse.Namespace) -> int:
+    if args.check_stdin:
+        candidate = sys.stdin.readline().rstrip("\r\n")
+        if not candidate:
+            raise ValueError("No password provided on stdin.")
+        label, bits = password_strength(candidate)
+        print(f"Strength: {label} ({bits:.1f} bits)")
+        return 0
     if args.count < 1:
         raise ValueError("Count must be at least 1.")
     for _ in range(args.count):
-        print(
-            generate_password(
+        if args.passphrase:
+            value = generate_passphrase(
+                args.words,
+                separator=args.separator,
+                capitalize=args.capitalize,
+                include_number=not args.no_number,
+            )
+        else:
+            value = generate_password(
                 args.length,
                 use_upper=not args.no_upper,
                 use_lower=not args.no_lower,
@@ -84,7 +105,11 @@ def _handle_password(args: argparse.Namespace) -> int:
                 use_symbols=not args.no_symbols,
                 exclude_ambiguous=args.exclude_ambiguous,
             )
-        )
+        if args.show_strength:
+            label, bits = password_strength(value)
+            print(f"{value}  [{label}, {bits:.1f} bits]")
+        else:
+            print(value)
     return 0
 
 
