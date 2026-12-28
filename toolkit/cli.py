@@ -10,7 +10,7 @@ from typing import Sequence
 from . import __version__
 from .csv_analyzer import analyze_csv, format_report
 from .json_tool import format_json, parse_json
-from .organizer import organize_directory
+from .organizer import DEFAULT_MANIFEST_NAME, organize_directory, undo_organization
 from .password import (
     generate_passphrase,
     generate_password,
@@ -73,8 +73,10 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # organize
     p_org = sub.add_parser("organize", help="Organize files into category folders (dry-run by default).")
-    p_org.add_argument("directory", help="Target directory to organize.")
+    p_org.add_argument("directory", nargs="?", help="Target directory to organize.")
     p_org.add_argument("--apply", action="store_true", help="Actually move files (default is dry-run).")
+    p_org.add_argument("--manifest", help=f"Custom path for the undo manifest (default: <dir>/{DEFAULT_MANIFEST_NAME}).")
+    p_org.add_argument("--undo", metavar="MANIFEST", help="Undo a previous --apply run using its JSON manifest.")
 
     # csv
     p_csv = sub.add_parser("csv", help="Analyze a CSV file and print summary statistics.")
@@ -168,7 +170,17 @@ def _handle_convert(args: argparse.Namespace) -> int:
 
 
 def _handle_organize(args: argparse.Namespace) -> int:
-    moves = organize_directory(args.directory, apply=args.apply)
+    if args.undo:
+        restored = undo_organization(args.undo)
+        if not restored:
+            print("No files to restore from manifest.")
+            return 0
+        for dst, src in restored:
+            print(f"[RESTORED] {dst.parent.name}/{dst.name} -> {src.name}")
+        return 0
+    if not args.directory:
+        raise ValueError("Provide a target directory (or use --undo MANIFEST).")
+    moves = organize_directory(args.directory, apply=args.apply, manifest_path=args.manifest)
     if not moves:
         print("No top-level files to organize.")
         return 0
@@ -176,7 +188,10 @@ def _handle_organize(args: argparse.Namespace) -> int:
     for src, dst in moves:
         rel_dst = dst.parent.name + "/" + dst.name
         print(f"[{prefix}] {src.name} -> {rel_dst}")
-    if not args.apply:
+    if args.apply:
+        manifest_loc = args.manifest or (Path(args.directory).expanduser().resolve() / DEFAULT_MANIFEST_NAME)
+        print(f"Undo manifest saved to {manifest_loc}")
+    else:
         print("Dry-run complete. Re-run with --apply to move files.")
     return 0
 
