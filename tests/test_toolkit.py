@@ -9,7 +9,12 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from toolkit.cli import main
-from toolkit.csv_analyzer import analyze_csv, format_report
+from toolkit.csv_analyzer import (
+    analyze_csv,
+    format_report,
+    format_report_json,
+    format_report_markdown,
+)
 from toolkit.json_tool import format_json, parse_json
 from toolkit.organizer import DEFAULT_MANIFEST_NAME, classify_file, organize_directory, undo_organization
 from toolkit.password import (
@@ -186,6 +191,34 @@ class TestCsvAnalyzer(unittest.TestCase):
             self.assertAlmostEqual(by_name["score"].mean or 0.0, 85.0)
             text = format_report(report)
             self.assertIn("mean=85.00", text)
+
+    def test_filter_and_export_formats(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "data.csv"
+            csv_path.write_text(
+                "name,team,score\nAsha,Eng,90\nVikram,Eng,80\nMeera,Design,95\n",
+                encoding="utf-8",
+            )
+            filtered = analyze_csv(csv_path, where=["team=Eng", "name~=sha"])
+            self.assertEqual(filtered.row_count, 1)
+            self.assertAlmostEqual(filtered.columns[2].mean or 0.0, 90.0)
+
+            json_out = format_report_json(filtered)
+            self.assertIn('"row_count": 1', json_out)
+            md_out = format_report_markdown(filtered)
+            self.assertIn("| score | numeric |", md_out)
+
+            excluded = analyze_csv(csv_path, where=["team!=Eng"])
+            self.assertEqual(excluded.row_count, 1)
+
+    def test_invalid_filter_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "data.csv"
+            csv_path.write_text("name,score\nAsha,90\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                analyze_csv(csv_path, where=["missing_operator"])
+            with self.assertRaises(ValueError):
+                analyze_csv(csv_path, where=["unknown=1"])
 
 
 class TestCli(unittest.TestCase):

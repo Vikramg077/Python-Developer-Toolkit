@@ -113,6 +113,8 @@ pytoolkit organize --undo ./Downloads/.pytoolkit-manifest.json
 
 ```bash
 pytoolkit csv examples/sample.csv
+pytoolkit csv examples/sample.csv --where department=Engineering --format markdown
+pytoolkit csv examples/sample.csv --where name~=a --format json
 
 # macOS / Linux (bash/zsh)
 pytoolkit csv data.tsv --delimiter $'\t'

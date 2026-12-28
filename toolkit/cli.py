@@ -8,7 +8,12 @@ from pathlib import Path
 from typing import Sequence
 
 from . import __version__
-from .csv_analyzer import analyze_csv, format_report
+from .csv_analyzer import (
+    analyze_csv,
+    format_report,
+    format_report_json,
+    format_report_markdown,
+)
 from .json_tool import format_json, parse_json
 from .organizer import DEFAULT_MANIFEST_NAME, organize_directory, undo_organization
 from .password import (
@@ -82,6 +87,17 @@ def _build_parser() -> argparse.ArgumentParser:
     p_csv = sub.add_parser("csv", help="Analyze a CSV file and print summary statistics.")
     p_csv.add_argument("file", help="Path to CSV file.")
     p_csv.add_argument("-d", "--delimiter", default=",", help="CSV delimiter (default: ',').")
+    p_csv.add_argument(
+        "--where",
+        action="append",
+        help="Filter rows before analysis (repeatable): 'col=val', 'col!=val', or 'col~=substr'.",
+    )
+    p_csv.add_argument(
+        "--format",
+        choices=["text", "json", "markdown"],
+        default="text",
+        help="Report output format (default: text).",
+    )
 
     return parser
 
@@ -197,8 +213,13 @@ def _handle_organize(args: argparse.Namespace) -> int:
 
 
 def _handle_csv(args: argparse.Namespace) -> int:
-    report = analyze_csv(args.file, delimiter=args.delimiter)
-    print(format_report(report))
+    report = analyze_csv(args.file, delimiter=args.delimiter, where=args.where)
+    formatters = {
+        "text": format_report,
+        "json": format_report_json,
+        "markdown": format_report_markdown,
+    }
+    print(formatters[args.format](report))
     return 0
 
 
