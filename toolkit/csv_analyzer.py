@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import csv
+import json
 import math
 import statistics
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Sequence
 
 
 @dataclass
@@ -48,7 +50,35 @@ def _try_parse_floats(values: list[str]) -> list[float] | None:
     return parsed
 
 
-def analyze_csv(path: str | Path, *, delimiter: str = ",") -> CsvReport:
+def parse_filter(expr: str) -> tuple[str, str, str]:
+    """Parse a row filter expression of the form ``col=val``, ``col!=val``, or ``col~=sub``."""
+    for op in ("~=", "!=", "="):
+        if op in expr:
+            col, val = expr.split(op, 1)
+            col = col.strip()
+            if not col:
+                raise ValueError(f"Invalid filter expression '{expr}': missing column name.")
+            return (col, op, val.strip())
+    raise ValueError(
+        f"Invalid filter expression '{expr}'. Use 'col=value', 'col!=value', or 'col~=substring'."
+    )
+
+
+def _row_matches(row: dict[str, str | None], col: str, op: str, expected: str) -> bool:
+    actual = (row.get(col) or "").strip()
+    if op == "=":
+        return actual == expected
+    if op == "!=":
+        return actual != expected
+    return expected.lower() in actual.lower()
+
+
+def analyze_csv(
+    path: str | Path,
+    *,
+    delimiter: str = ",",
+    where: Sequence[str] | None = None,
+) -> CsvReport:
     """Compute column-level summary statistics for a CSV file."""
     file_path = Path(path).expanduser()
     if not file_path.exists():
@@ -60,6 +90,18 @@ def analyze_csv(path: str | Path, *, delimiter: str = ",") -> CsvReport:
             raise ValueError("CSV file is empty or missing a header row.")
         fieldnames = list(reader.fieldnames)
         rows = list(reader)
+
+    if where:
+        parsed_filters = [parse_filter(expr) for expr in where]
+        for col, _, _ in parsed_filters:
+            if col not in fieldnames:
+                raise ValueError(
+                    f"Filter column '{col}' not found. Available columns: {', '.join(fieldnames)}."
+                )
+        rows = [
+            row for row in rows
+            if all(_row_matches(row, col, op, expected) for col, op, expected in parsed_filters)
+        ]
 
     summaries: list[ColumnSummary] = []
     for col in fieldnames:
@@ -124,4 +166,34 @@ def format_report(report: CsvReport) -> str:
         else:
             top = f"{col.top_value} ({col.top_count})" if col.top_value is not None else "n/a"
             lines.append(base + f" | type: text | top: {top}")
+    return "\n".join(lines)
+
+
+def format_report_json(report: CsvReport) -> str:
+    """Serialize a ``CsvReport`` as pretty-printed JSON."""
+    return json.dumps(asdict(report), indent=2, default=str)
+
+
+def format_report_markdown(report: CsvReport) -> str:
+    """Format a ``CsvReport`` as a GitHub-Flavored Markdown table."""
+    lines = [
+        f"**File:** `{report.path}`  ",
+        f"**Rows:** {report.row_count} | **Columns:** {len(report.columns)}",
+        "",
+        "| Column | Type | Non-empty | Missing | Unique | Summary |",
+        "|:---|:---|:---:|:---:|:---:|:---|",
+    ]
+    for col in report.columns:
+        if col.is_numeric:
+            summary = (
+                f"min={col.minimum:.2f}, max={col.maximum:.2f}, "
+                f"mean={col.mean:.2f}, median={col.median:.2f}, stdev={col.stdev:.2f}"
+            )
+            col_type = "numeric"
+        else:
+            summary = f"top: {col.top_value} ({col.top_count})" if col.top_value is not None else "n/a"
+            col_type = "text"
+        lines.append(
+            f"| {col.name} | {col_type} | {col.non_empty} | {col.missing} | {col.unique} | {summary} |"
+        )
     return "\n".join(lines)
