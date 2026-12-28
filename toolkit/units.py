@@ -1,8 +1,14 @@
-"""Unit converter covering length, weight, and temperature."""
+"""Unit converter covering length, weight, temperature, data, speed, and time.
+
+Data units use SI decimal prefixes (1 kb = 1000 b, 1 mb = 1000 kb, ...),
+not binary multiples (KiB/MiB), matching how storage and network sizes
+are usually quoted.
+"""
 
 from __future__ import annotations
 
-# Conversion factors to each category's base unit (meters, kilograms).
+# Conversion factors to each category's base unit
+# (meters, kilograms, bytes, meters/second, seconds).
 _LINEAR_UNITS: dict[str, dict[str, float]] = {
     "length": {
         "mm": 0.001,
@@ -21,6 +27,25 @@ _LINEAR_UNITS: dict[str, dict[str, float]] = {
         "t": 1000.0,
         "oz": 0.028349523125,
         "lb": 0.45359237,
+    },
+    "data": {
+        "b": 1.0,
+        "kb": 1000.0,
+        "mb": 1000.0 ** 2,
+        "gb": 1000.0 ** 3,
+        "tb": 1000.0 ** 4,
+    },
+    "speed": {
+        "m/s": 1.0,
+        "km/h": 1000.0 / 3600.0,
+        "mph": 0.44704,
+        "kn": 1852.0 / 3600.0,
+    },
+    "time": {
+        "s": 1.0,
+        "min": 60.0,
+        "h": 3600.0,
+        "d": 86400.0,
     },
 }
 
